@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.demo.mapper.ExpenseReportMapper">
+
+    <!-- 查询指定日期前缀的最大单号序号 -->
+    <!-- 示例：datePrefix = "BX20260515"，report_no 格式为 BX + 8位日期 + 4位序号 -->
+    <select id="selectMaxSeqByDatePrefix" resultType="java.lang.Integer">
+        SELECT MAX(CAST(SUBSTRING(report_no, 11, 4) AS UNSIGNED))
+        FROM t_expense_report
+        WHERE report_no LIKE CONCAT(#{datePrefix}, '%')
+    </select>
+
+    <!-- 通用查询条件片段 -->
+    <sql id="selectCondition">
+        FROM t_expense_report r
+        LEFT JOIN t_employee e ON e.id = r.reporter_id
+        LEFT JOIN t_department d ON d.id = r.department_id
+        WHERE r.deleted = 0
+        <if test="query.reportNo != null and query.reportNo != ''">
+            AND r.report_no LIKE CONCAT('%', #{query.reportNo}, '%')
+        </if>
+        <if test="query.title != null and query.title != ''">
+            AND r.title LIKE CONCAT('%', #{query.title}, '%')
+        </if>
+        <if test="query.travelReason != null and query.travelReason != ''">
+            AND r.travel_reason LIKE CONCAT('%', #{query.travelReason}, '%')
+        </if>
+        <if test="query.companyId != null">
+            AND r.company_id = #{query.companyId}
+        </if>
+        <if test="query.departmentId != null">
+            AND r.department_id = #{query.departmentId}
+        </if>
+        <if test="query.reporterId != null">
+            AND r.reporter_id = #{query.reporterId}
+        </if>
+        <if test="query.businessTypeId != null">
+            AND r.business_type_id IN (
+                SELECT id FROM t_business_type WHERE id = #{query.businessTypeId}
+                UNION
+                SELECT id FROM t_business_type WHERE parent_id = #{query.businessTypeId}
+                UNION
+                SELECT t3.id FROM t_business_type t2
+                JOIN t_business_type t3 ON t3.parent_id = t2.id
+                WHERE t2.parent_id = #{query.businessTypeId}
+            )
+        </if>
+        <if test="query.status != null">
+            AND r.status = #{query.status}
+        </if>
+    </sql>
+
+    <!-- 分页查询报销单列表 -->
+    <select id="selectReportList" resultType="com.example.demo.vo.ExpenseReportVO">
+        SELECT
+            r.id,
+            r.report_no AS reportNo,
+            r.status,
+            r.reporter_name AS reporterName,
+            e.employee_code AS reporterNo,
+            r.department_name AS departmentName,
+            d.department_code AS departmentNo,
+            r.company_name AS companyName,
+            r.business_type_name AS businessTypeName,
+            r.title,
+            r.travel_reason AS travelReason,
+            r.total_subsidy_amount AS totalSubsidyAmount,
+            r.create_time AS createTime
+        <include refid="selectCondition"/>
+        ORDER BY r.create_time DESC
+        LIMIT #{query.offset}, #{query.pageSize}
+    </select>
+
+    <!-- 查询总数 -->
+    <select id="selectReportCount" resultType="java.lang.Integer">
+        SELECT COUNT(1)
+        <include refid="selectCondition"/>
+    </select>
+
+</mapper>
